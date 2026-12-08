@@ -1,8 +1,11 @@
 import express from "express";
 import mongoose from "mongoose";
 import Job from "../models/Job.js";
+import { protect } from "../middleware/auth.js";
 
 const router = express.Router();
+
+router.use(protect);
 
 const ALLOWED_FIELDS = ["company", "role", "status", "location", "jobUrl", "appliedDate", "notes"];
 
@@ -31,7 +34,7 @@ function handleError(error, res) {
 
 router.get("/", async (req, res) => {
   try {
-    const jobs = await Job.find().sort({ createdAt: -1 });
+    const jobs = await Job.find({ user: req.userId }).sort({ createdAt: -1 }); 
     res.json(jobs);
   } catch (error) {
     handleError(error, res);
@@ -45,7 +48,7 @@ router.get("/:id", async (req, res) => {
     return res.status(400).json({ error: "Invalid job ID." });
   }
   try {
-    const job = await Job.findById(id);
+    const job = await Job.findOne({ _id: id, user: req.userId });
     if (!job) {
       return res.status(404).json({ error: "Job not found." });
     }
@@ -58,7 +61,7 @@ router.get("/:id", async (req, res) => {
 
 router.post("/", async (req, res) => {
   try {
-    const job = await Job.create(pickAllowed(req.body));
+    const job = await Job.create({ ...pickAllowed(req.body || {}), user: req.userId });
     res.status(201).json(job);
   } catch (error) {
     handleError(error, res);
@@ -72,10 +75,11 @@ router.put("/:id", async (req, res) => {
     return res.status(400).json({ error: "Invalid job ID." });
   }
   try {
-    const job = await Job.findByIdAndUpdate(id, pickAllowed(req.body), {
-      new: true,
-      runValidators: true,
-    });
+    const job = await Job.findOneAndUpdate(
+      { _id: id, user: req.userId }, 
+      pickAllowed(req.body || {}),
+      { new: true, runValidators: true }
+    );
     if (!job) {
       return res.status(404).json({ error: "Job not found." });
     }
@@ -92,7 +96,7 @@ router.delete("/:id", async (req, res) => {
     return res.status(400).json({ error: "Invalid job ID." });
   }
   try {
-    const job = await Job.findByIdAndDelete(id);
+    const job = await Job.findOneAndDelete({ _id: id, user: req.userId });
     if (!job) {
       return res.status(404).json({ error: "Job not found." });
     }
